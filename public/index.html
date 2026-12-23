@@ -139,13 +139,13 @@ const LEVELS = [
     map:[
       '###############',
       '#.............#',
-      '#.##.#####.##.#',
+      '#.##.##.##.##.#',
       '#.#.........#.#',
       '#...##.#.##...#',
       '#.#.#.....#.#.#',
       '#...##.#.##...#',
       '#.#.........#.#',
-      '#.##.#####.##.#',
+      '#.##.##.##.##.#',
       '#.............#',
       '###############' ] },
   { name:'Il bosco', speed:3.2, freeze:6, start:[7,8], gifts:[[7,1],[7,9],[2,5],[12,5]],
@@ -402,6 +402,20 @@ function chooseFoe(f){
   }
   return opts[Math.floor(Math.random()*opts.length)];
 }
+// Rende le curve più tolleranti. Senza questo una svolta riesce solo se il tasto arriva
+// prima del centro della casella: premuto un attimo dopo, Lumi tira dritto fino alla successiva.
+function nimbleTurn(){
+  const p = player;
+  if(!want || !p.moving || want === p.dir) return;
+  if(want === REV[p.dir]){            // inversione: subito, anche a metà casella
+    [p.x, p.fx] = [p.fx, p.x]; [p.y, p.fy] = [p.fy, p.y];
+    p.t = 1 - p.t; p.dir = want; return;
+  }
+  // svolta chiesta appena dopo il centro: si torna sul centro e step() gira subito
+  if(p.t < .4 && open(p.fx + DIRS[want][0], p.fy + DIRS[want][1])){
+    p.x = p.fx; p.y = p.fy; p.t = 1; p.moving = false;
+  }
+}
 function step(e, dt, choose){
   if(e.t < 1){ e.t += dt*e.speed; if(e.t < 1) return; }
   e.t = 1;
@@ -414,6 +428,7 @@ const pos = e => [(e.fx+(e.x-e.fx)*Math.min(e.t,1))*T, (e.fy+(e.y-e.fy)*Math.min
 function update(dt){
   grace = Math.max(0, grace-dt); freeze = Math.max(0, freeze-dt);
   gifts.forEach(x => { if(x.wait > 0) x.wait -= dt; });
+  nimbleTurn();
   step(player, dt, choosePlayer);
   if(mode !== 'play') return;
   const [px,py] = pos(player);
