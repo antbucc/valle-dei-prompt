@@ -62,6 +62,8 @@ Il comando sostituisce tutte le domande presenti con quelle del file. Per usare 
 
 Ogni risposta data nel quiz viene registrata in forma anonima: testo della domanda, opzione scelta, giusta o sbagliata, data. Non si salvano né il giocatore né la partita.
 
+Chi gioca vede le proprie risposte: nella barra in alto il contatore di giuste e sbagliate, e a fine partita il riquadro "Il tuo quiz" con il risultato per tema e le domande da ripassare, ciascuna con la spiegazione. Questi dati restano nel browser del giocatore.
+
 Apri `/stats.html` sul sito del gioco e inserisci l'`ADMIN_TOKEN`: vedi la percentuale di risposte giuste in totale e per tema, e l'elenco delle domande dalla più sbagliata, con le opzioni errate scelte più spesso. Conta ogni tentativo, anche quelli ripetuti sulla stessa domanda.
 
 ## API

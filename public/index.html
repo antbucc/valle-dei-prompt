@@ -67,6 +67,19 @@ button:focus-visible{outline:3px solid var(--berry);outline-offset:2px}
 .board li span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
 .board li span:last-child{font-family:var(--display)}
 .board p{margin:0;font-size:15px;opacity:.85}
+.recap{background:var(--night-2);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.recap h2{font-family:var(--display);font-size:20px;margin:0;color:var(--gold)}
+.recap h3{font-family:var(--display);font-size:17px;margin:4px 0 0;color:var(--gold)}
+.recap p{margin:0}
+#recapTemi{display:flex;flex-direction:column;gap:8px}
+.tema{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:baseline;font-size:15px}
+.tema span:nth-child(2){font-family:var(--display);font-variant-numeric:tabular-nums}
+.bar{grid-column:1/-1;display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:#33415f}
+.bar i{background:#3fae84}
+.bar u{background:#ef6b74}
+#recapMiss{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15px}
+#recapMiss b{display:block}
+#recapMiss em{font-style:normal;color:var(--gold)}
 footer{font-size:14px;opacity:.8;text-align:center}
 footer a{color:var(--gold)}
 .dpad{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:2px;flex:none;touch-action:none;user-select:none}
@@ -90,6 +103,7 @@ footer a{color:var(--gold)}
       <span>Punti <b id="hScore">0</b></span>
       <span>Bacche <b id="hDots">0</b></span>
       <span>Regali <b id="hGifts">0/4</b></span>
+      <span>Quiz <b id="hQuiz" aria-label="0 risposte giuste, 0 sbagliate">✓0 ✗0</b></span>
       <span class="lives" id="hLives" aria-label="Vite">♥♥♥</span>
     </div>
     </div>
@@ -117,6 +131,13 @@ footer a{color:var(--gold)}
       <button type="button" class="r" data-d="right" aria-label="Destra">▶</button>
       <button type="button" class="d" data-d="down" aria-label="Giù">▼</button>
     </div>
+  </section>
+  <section class="recap" id="recap" aria-labelledby="recapTitle" hidden>
+    <h2 id="recapTitle">Il tuo quiz</h2>
+    <p id="recapSum"></p>
+    <div id="recapTemi"></div>
+    <h3 id="recapMissTitle">Da ripassare</h3>
+    <ul id="recapMiss"></ul>
   </section>
   <section class="board" aria-labelledby="boardTitle">
     <h2 id="boardTitle">Classifica generale</h2>
@@ -261,24 +282,36 @@ function loadLevel(n){
 }
 loadLevel(0);
 let score = 0, lives = 3, won = false, freeze = 0, grace = 0, gameId = null;
+let quizLog = [];   // una voce per ogni risposta data in questa partita: {tema, text, ok, why}
 const playerId = clientId();
 let mode = 'dialog', onNext = null, clock = 0, want = null, gameOver = false;
 const player = {sprite:TOKKI.sprite, speed:5.5};
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const $ = id => document.getElementById(id);
-const cv = $('cv'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+const cv = $('cv'), g = cv.getContext('2d');
+// Il disegno resta a 240x176 "pixel grossi", ma la tela ha la risoluzione reale dello schermo:
+// così i personaggi scorrono a frazioni di pixel grosso invece di avanzare a scatti.
+let SS = 0;
+function fitCanvas(){
+  const s = Math.max(1, Math.min(6, Math.round(cv.clientWidth*(window.devicePixelRatio||1)/240)));
+  if(s === SS) return;
+  SS = s; cv.width = 240*s; cv.height = 176*s;
+  g.setTransform(s,0,0,s,0,0); g.imageSmoothingEnabled = false;
+}
+fitCanvas(); addEventListener('resize', fitCanvas);
+const snap = v => Math.round(v*SS)/SS;
 const elText = $('text'), elOpts = $('opts'), elNext = $('next'), elDpad = $('dpad');
 const elForm = $('scoreForm'), elNick = $('nick'), elMsg = $('scoreMsg');
 
-function place(e, [x,y]){ e.x = e.fx = x; e.y = e.fy = y; e.t = 1; e.dir = null; e.moving = false; }
+function place(e, [x,y]){ e.x = e.fx = x; e.y = e.fy = y; e.t = 1; e.dir = null; e.moving = false; e.ox = e.oy = 0; }
 function resetPositions(){
   place(player, LEVELS[level].start); foes.forEach(f => place(f, f.start));
   want = null; freeze = 0; grace = 1.5;
 }
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 
-function snapshot(){ return {level, eaten:[...eaten], opened:gifts.map(x => x.open), score, lives, won, game:gameId}; }
+function snapshot(){ return {level, eaten:[...eaten], opened:gifts.map(x => x.open), score, lives, won, game:gameId, quiz:quizLog}; }
 function save(){ try{ localStorage.setItem('vdp-maze', JSON.stringify(snapshot())); }catch(e){} }
 function hud(){
   $('hScore').textContent = score;
@@ -286,6 +319,41 @@ function hud(){
   $('hGifts').textContent = gifts.filter(x => x.open).length + '/' + gifts.length;
   $('hLevel').textContent = (level+1) + '/' + LEVELS.length;
   $('hLives').textContent = '♥'.repeat(lives) + '♡'.repeat(3-lives);
+  const ok = quizLog.filter(a => a.ok).length, ko = quizLog.length - ok;
+  $('hQuiz').textContent = '✓' + ok + ' ✗' + ko;
+  $('hQuiz').setAttribute('aria-label', ok + (ok === 1 ? ' risposta giusta, ' : ' risposte giuste, ') + ko + (ko === 1 ? ' sbagliata' : ' sbagliate'));
+}
+
+/* ---------- Riepilogo del quiz a fine partita ---------- */
+function showRecap(){
+  const el = (tag, text) => { const e = document.createElement(tag); if(text !== undefined) e.textContent = text; return e; };
+  const n = quizLog.length, ok = quizLog.filter(a => a.ok).length;
+  $('recap').hidden = false;
+  $('recapSum').textContent = !n ? 'In questa partita non hai risposto a nessuna domanda.'
+    : 'Hai risposto ' + n + (n === 1 ? ' volta: ' : ' volte: ') + ok + (ok === 1 ? ' giusta' : ' giuste') + ' e ' + (n-ok) + (n-ok === 1 ? ' sbagliata' : ' sbagliate') + ' (' + Math.round(ok/n*100) + '% di risposte giuste).';
+  const temi = new Map();
+  for(const a of quizLog){ const t = temi.get(a.tema) || {ok:0, n:0}; t.n++; if(a.ok) t.ok++; temi.set(a.tema, t); }
+  $('recapTemi').replaceChildren(...[...temi].map(([tema, t]) => {
+    const row = el('div'), bar = el('div'), i = el('i'), u = el('u');
+    row.className = 'tema'; bar.className = 'bar';
+    i.style.flex = t.ok; u.style.flex = t.n - t.ok;
+    if(t.ok) bar.append(i); if(t.n - t.ok) bar.append(u);
+    bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', t.ok + ' giuste e ' + (t.n - t.ok) + ' sbagliate');
+    row.append(el('span', tema), el('span', t.ok + ' su ' + t.n), bar);
+    return row;
+  }));
+  // Le domande sbagliate almeno una volta, con la spiegazione; si segnala se poi sono state azzeccate.
+  const missed = new Map();
+  for(const a of quizLog){
+    if(!a.ok && !missed.has(a.text)) missed.set(a.text, {why:a.why, fixed:false});
+    else if(a.ok && missed.has(a.text)) missed.get(a.text).fixed = true;
+  }
+  $('recapMissTitle').hidden = $('recapMiss').hidden = !missed.size;
+  $('recapMiss').replaceChildren(...[...missed].map(([text, m]) => {
+    const li = el('li'); li.append(el('b', text), el('span', m.why));
+    if(m.fixed) li.append(' ', el('em', 'Più avanti l\'hai azzeccata.'));
+    return li;
+  }));
 }
 
 /* ---------- Pannello di testo ---------- */
@@ -337,21 +405,22 @@ async function openGift(gift){
     const b = document.createElement('button'); b.type = 'button';
     const k = document.createElement('kbd'); k.textContent = i+1;
     const s = document.createElement('span'); s.textContent = t;
-    b.append(k, s); b.addEventListener('click', () => answer(i, gift));
+    b.append(k, s); b.addEventListener('click', () => answer(i, gift, q));
     return b;
   }));
 }
-async function answer(choice, gift){
+async function answer(choice, gift, q){
   [...elOpts.children].forEach(b => { b.disabled = true; });
   let out;
   try{ out = await api('quiz/answer', {game:gameId, choice}); }
   catch(e){ gift.wait = 4; return say('Il server non risponde e il regalo si richiude. Riprova tra poco.', afterQuiz); }
+  quizLog.push({tema:q.tema, text:q.text, ok:!!out.correct, why:out.why || ''});
   if(out.correct){
     gift.open = true; score += 100; freeze = LEVELS[level].freeze;
     hud(); save();
     say('Giusto! ' + out.why + ' Le creature restano congelate per qualche secondo: se le tocchi tornano alla tana.', afterQuiz);
   }else{
-    gift.wait = 8;
+    gift.wait = 8; hud(); save();
     say('Non proprio. ' + out.why + ' Il regalo si richiude: tra poco potrai riprovare.', afterQuiz);
   }
 }
@@ -402,8 +471,11 @@ function chooseFoe(f){
   }
   return opts[Math.floor(Math.random()*opts.length)];
 }
-// Rende le curve più tolleranti. Senza questo una svolta riesce solo se il tasto arriva
-// prima del centro della casella: premuto un attimo dopo, Lumi tira dritto fino alla successiva.
+// Curve morbide, come nei classici del genere. Una svolta chiesta un po' prima o un po' dopo
+// il centro della casella riesce subito: la posizione "di gioco" va sul centro e Lumi parte nella
+// nuova direzione, mentre a schermo lo scarto (ox, oy) si riassorbe in pochi istanti. Il risultato
+// è una curva tagliata in diagonale, senza salti all'indietro e senza tirare dritto fino alla casella dopo.
+const LATE = .45, EARLY = .6;
 function nimbleTurn(){
   const p = player;
   if(!want || !p.moving || want === p.dir) return;
@@ -411,23 +483,44 @@ function nimbleTurn(){
     [p.x, p.fx] = [p.fx, p.x]; [p.y, p.fy] = [p.fy, p.y];
     p.t = 1 - p.t; p.dir = want; return;
   }
-  // svolta chiesta appena dopo il centro: si torna sul centro e step() gira subito
-  if(p.t < .4 && open(p.fx + DIRS[want][0], p.fy + DIRS[want][1])){
-    p.x = p.fx; p.y = p.fy; p.t = 1; p.moving = false;
+  const late = p.t < LATE, early = p.t > EARLY;
+  if(!late && !early) return;
+  const cx = late ? p.fx : p.x, cy = late ? p.fy : p.y;   // la casella su cui si svolta
+  if(!open(cx + DIRS[want][0], cy + DIRS[want][1])) return;
+  const [vx, vy] = pos(p);
+  p.x = p.fx = cx; p.y = p.fy = cy; p.t = 1;
+  if(late) p.moving = false;          // su questa casella era già arrivato; se è in anticipo, step() la conta ora
+  p.ox = vx/T - cx; p.oy = vy/T - cy;
+}
+function easeOffset(dt){
+  const k = player.speed*dt, shrink = v => v - Math.sign(v)*Math.min(Math.abs(v), k);
+  player.ox = shrink(player.ox); player.oy = shrink(player.oy);
+}
+// Il tempo avanzato all'arrivo su una casella passa alla successiva: la velocità resta
+// costante anche attraverso i centri, senza la micro-pausa che dava l'effetto "a scatti".
+function step(e, dt, choose){
+  let left = dt;
+  for(let n=0; n<3 && left>0; n++){
+    if(e.t < 1){
+      e.t += left*e.speed;
+      if(e.t < 1) return;
+      left = (e.t-1)/e.speed; e.t = 1;
+    }
+    if(e.moving){ e.moving = false; arrive(e); if(mode !== 'play') return; }
+    const d = choose(e);
+    if(!d) return;
+    e.dir = d; e.fx = e.x; e.fy = e.y; e.x += DIRS[d][0]; e.y += DIRS[d][1]; e.t = 0; e.moving = true;
   }
 }
-function step(e, dt, choose){
-  if(e.t < 1){ e.t += dt*e.speed; if(e.t < 1) return; }
-  e.t = 1;
-  if(e.moving){ e.moving = false; arrive(e); if(mode !== 'play') return; }
-  const d = choose(e);
-  if(d){ e.dir = d; e.fx = e.x; e.fy = e.y; e.x += DIRS[d][0]; e.y += DIRS[d][1]; e.t = 0; e.moving = true; }
+function pos(e){
+  const t = Math.min(e.t,1);
+  return [(e.fx+(e.x-e.fx)*t+e.ox)*T, (e.fy+(e.y-e.fy)*t+e.oy)*T];
 }
-const pos = e => [(e.fx+(e.x-e.fx)*Math.min(e.t,1))*T, (e.fy+(e.y-e.fy)*Math.min(e.t,1))*T];
 
 function update(dt){
   grace = Math.max(0, grace-dt); freeze = Math.max(0, freeze-dt);
   gifts.forEach(x => { if(x.wait > 0) x.wait -= dt; });
+  easeOffset(dt);
   nimbleTurn();
   step(player, dt, choosePlayer);
   if(mode !== 'play') return;
@@ -445,7 +538,7 @@ function caught(f){
   if(lives > 0) say(f.hit + ' Ti restano ' + lives + (lives === 1 ? ' vita.' : ' vite.'), () => { resetPositions(); play(); });
   else{
     say(f.hit + ' Le vite sono finite con ' + score + ' punti, ma nella valle si può sempre ricominciare.', reset, 'Riprova');
-    showScoreForm();
+    showScoreForm(); showRecap();
   }
 }
 
@@ -457,11 +550,12 @@ function startFinale(restored){
   won = true; save();
   banner('Buon Natale', 'e felice 2027!', false); Music.set('wish');
   say('Hai vinto il titolo di Guida della Valle dei Prompt 2027, con ' + score + ' punti (200 in più per ogni vita rimasta). Che i tuoi prompt siano chiari, le tue fonti verificate e il nuovo anno pieno di belle idee. Tanti auguri!', reset, 'Gioca di nuovo');
-  showScoreForm();
+  showScoreForm(); showRecap();
 }
 function reset(){
   loadLevel(0);
   score = 0; lives = 3; won = false; sparks.length = 0; gameId = null;
+  quizLog = []; $('recap').hidden = true;
   resetPositions(); hud(); save(); intro();
 }
 function intro(){
@@ -527,12 +621,12 @@ function drawMaze(){
   for(const f of foes){
     const [x,y] = pos(f);
     const frozen = freeze > 0 && !(freeze < 1.5 && Math.floor(clock*8)%2);
-    g.drawImage(frozen ? f.ice : f.sprite, Math.round(x), Math.round(y)-1);
+    g.drawImage(frozen ? f.ice : f.sprite, snap(x), snap(y)-1);
   }
   const [px,py] = pos(player);
   const bob = (reduced || !player.moving) ? 0 : Math.round(Math.sin(clock*18));
-  if(player.dir === 'left'){ g.save(); g.translate(Math.round(px)+16,0); g.scale(-1,1); g.drawImage(TOKKI.sprite, 0, Math.round(py)-1+bob); g.restore(); }
-  else g.drawImage(TOKKI.sprite, Math.round(px), Math.round(py)-1+bob);
+  if(player.dir === 'left'){ g.save(); g.translate(snap(px)+16,0); g.scale(-1,1); g.drawImage(TOKKI.sprite, 0, snap(py)-1+bob); g.restore(); }
+  else g.drawImage(TOKKI.sprite, snap(px), snap(py)-1+bob);
 }
 function drawFinale(dt){
   R(0,0,240,176,'#101a33');
@@ -703,6 +797,8 @@ function start(d){
   (d.eaten || []).forEach(k => { if(ALL_DOTS.includes(k)) eaten.add(k); });
   (d.opened || []).forEach((o,i) => { if(gifts[i]) gifts[i].open = !!o; });
   if(Number.isFinite(d.score)) score = d.score;
+  if(Array.isArray(d.quiz)) quizLog = d.quiz.filter(a => a && typeof a.text === 'string' && typeof a.tema === 'string').slice(0, 300)
+    .map(a => ({tema:a.tema, text:a.text, ok:!!a.ok, why:String(a.why || '')}));
   if(d.lives >= 1 && d.lives <= 3) lives = d.lives;
   resetPositions(); hud();
   if(d.won && eaten.size === ALL_DOTS.length && gifts.every(x => x.open)) startFinale(true);
