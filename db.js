@@ -26,7 +26,16 @@ const SCHEMA = [
      correct integer NOT NULL DEFAULT 0,
      answered jsonb NOT NULL DEFAULT '[]'::jsonb,
      pending jsonb,
-     created timestamptz NOT NULL DEFAULT now())`
+     created timestamptz NOT NULL DEFAULT now())`,
+  // Registro anonimo delle risposte, per le statistiche: niente giocatore né partita.
+  // Si salva il testo della domanda (non l'id) così i dati restano anche se le domande vengono ricaricate.
+  `CREATE TABLE IF NOT EXISTS answer_log (
+     id bigserial PRIMARY KEY,
+     question text NOT NULL,
+     tema text NOT NULL,
+     choice text NOT NULL,
+     correct boolean NOT NULL,
+     at timestamptz NOT NULL DEFAULT now())`
 ];
 
 // Restituisce una funzione query(sql, params) -> { rows }.

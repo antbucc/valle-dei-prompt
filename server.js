@@ -132,9 +132,13 @@ async function answer(body) {
   const pending = game.pending;
   bad(!pending, 409, 'Nessuna domanda in attesa di risposta.');
   bad(!Number.isInteger(body.choice) || body.choice < 0 || body.choice >= pending.order.length, 400, 'Scelta non valida.');
-  const { rows } = await query('SELECT correct, why FROM questions WHERE id = $1', [pending.q]);
+  const { rows } = await query('SELECT tema, text, options, correct, why FROM questions WHERE id = $1', [pending.q]);
   bad(!rows.length, 409, 'Domanda non più disponibile.');
-  const correct = pending.order[body.choice] === rows[0].correct;
+  const picked = pending.order[body.choice];
+  const correct = picked === rows[0].correct;
+  // Le statistiche non devono mai bloccare il gioco: se il registro fallisce si va avanti.
+  query('INSERT INTO answer_log (question, tema, choice, correct) VALUES ($1, $2, $3, $4)',
+    [rows[0].text, rows[0].tema, String(rows[0].options[picked]), correct]).catch(e => console.error('Registro risposte:', e.message));
   // La domanda sbagliata non entra tra quelle già uscite, così può tornare più avanti.
   await query(
     `UPDATE games SET pending = NULL, correct = correct + $2,
@@ -182,6 +186,37 @@ async function listQuestions() {
   return { questions: rows };
 }
 
+// Statistiche sulle risposte: per ogni domanda quante volte è uscita, quante giuste,
+// e quali opzioni sbagliate sono state scelte. Ogni tentativo conta, anche i ripetuti.
+async function stats() {
+  const perQ = (await query(
+    `SELECT question, tema, count(*)::int AS answers, sum(correct::int)::int AS right,
+            min(at) AS first, max(at) AS last
+     FROM answer_log GROUP BY question, tema`)).rows;
+  const wrong = (await query(
+    `SELECT question, choice, count(*)::int AS n FROM answer_log
+     WHERE NOT correct GROUP BY question, choice ORDER BY n DESC`)).rows;
+  const questions = perQ.map(q => ({
+    question: q.question, tema: q.tema, answers: q.answers, right: q.right, wrong: q.answers - q.right,
+    wrongChoices: wrong.filter(w => w.question === q.question).map(w => ({ choice: w.choice, n: w.n }))
+  })).sort((a, b) => b.wrong / b.answers - a.wrong / a.answers || b.answers - a.answers);
+  const temi = {};
+  for (const q of questions) {
+    const t = temi[q.tema] || (temi[q.tema] = { tema: q.tema, answers: 0, right: 0 });
+    t.answers += q.answers; t.right += q.right;
+  }
+  const games = (await query('SELECT count(*)::int AS n FROM scores')).rows[0].n;
+  const times = perQ.flatMap(q => [q.first, q.last]).map(d => new Date(d).getTime());
+  return {
+    answers: questions.reduce((n, q) => n + q.answers, 0),
+    right: questions.reduce((n, q) => n + q.right, 0),
+    playersInBoard: games,
+    from: times.length ? new Date(Math.min(...times)).toISOString() : null,
+    to: times.length ? new Date(Math.max(...times)).toISOString() : null,
+    temi: Object.values(temi), questions
+  };
+}
+
 // Al primo avvio il database è vuoto: si caricano le domande del file locale se c'è
 // (non incluso nel repository), altrimenti le due di esempio.
 async function seedIfEmpty() {
@@ -217,6 +252,11 @@ async function api(req, res, url) {
   const p = url.pathname;
   if (p === '/api/health') { await query('SELECT 1'); return json(res, 200, { ok: true }); }
   if (p === '/api/scores' && req.method === 'GET') return json(res, 200, { top: await top(url.searchParams.get('id')) });
+  if (p === '/api/admin/stats') {
+    checkAdmin(req);
+    bad(req.method !== 'GET', 405, 'Metodo non consentito.');
+    return json(res, 200, await stats());
+  }
   if (p === '/api/admin/questions') {
     checkAdmin(req);
     if (req.method === 'GET') return json(res, 200, await listQuestions());

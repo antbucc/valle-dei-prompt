@@ -20,6 +20,7 @@ Poi apri <http://localhost:3000>. Senza la variabile `DATABASE_URL` il server us
 | File | Contenuto |
 | --- | --- |
 | `public/index.html` | Il gioco nel browser: grafica, livelli, musica, classifica |
+| `public/stats.html` | Pagina delle statistiche del quiz, riservata a chi ha il token |
 | `public/aimpro-logo.png` | Logo del progetto |
 | `server.js` | Server HTTP: pagina, quiz, classifica, gestione delle domande |
 | `db.js` | Connessione al database e creazione delle tabelle |
@@ -57,6 +58,12 @@ ADMIN_TOKEN=il-tuo-token npm run seed -- https://il-tuo-gioco.up.railway.app
 
 Il comando sostituisce tutte le domande presenti con quelle del file. Per usare un altro file, aggiungi il suo percorso in fondo al comando.
 
+## Statistiche di apprendimento
+
+Ogni risposta data nel quiz viene registrata in forma anonima: testo della domanda, opzione scelta, giusta o sbagliata, data. Non si salvano né il giocatore né la partita.
+
+Apri `/stats.html` sul sito del gioco e inserisci l'`ADMIN_TOKEN`: vedi la percentuale di risposte giuste in totale e per tema, e l'elenco delle domande dalla più sbagliata, con le opzioni errate scelte più spesso. Conta ogni tentativo, anche quelli ripetuti sulla stessa domanda.
+
 ## API
 
 | Chiamata | Cosa fa |
@@ -67,10 +74,11 @@ Il comando sostituisce tutte le domande presenti con quelle del file. Per usare 
 | `POST /api/quiz/question` | Consegna la prossima domanda della partita, senza la soluzione |
 | `POST /api/quiz/answer` | Riceve la scelta e risponde se è giusta, con la spiegazione |
 | `POST /api/scores` | Salva un punteggio (resta il migliore di ogni giocatore) |
+| `GET /api/admin/stats` | Statistiche delle risposte per tema e per domanda (richiede il token) |
 | `GET /api/admin/questions` | Elenca le domande, soluzioni comprese (richiede il token) |
 | `PUT /api/admin/questions` | Sostituisce tutte le domande (richiede il token) |
 
-Le due chiamate di amministrazione vogliono l'intestazione `Authorization: Bearer <ADMIN_TOKEN>` e rispondono "non trovato" se la variabile `ADMIN_TOKEN` non è impostata.
+Le chiamate di amministrazione vogliono l'intestazione `Authorization: Bearer <ADMIN_TOKEN>` e rispondono "non trovato" se la variabile `ADMIN_TOKEN` non è impostata.
 
 Il giocatore è riconosciuto da un identificativo casuale salvato nel suo browser, senza account. Il server conta le risposte giuste di ogni partita e rifiuta i punteggi più alti di quanto quella partita permette, ma bacche e vite sono contate dal browser: la classifica è pensata per un gioco tra colleghi, non per una gara con premi di valore.
 

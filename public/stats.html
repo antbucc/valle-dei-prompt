@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Statistiche del quiz · La valle dei prompt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: una colonna di lettura. Riepilogo in alto, poi i temi, poi le domande dalla più sbagliata. */
+:root{
+  color-scheme: dark;
+  --night:#101a33;
+  --night-2:#1b2a4d;
+  --snow:#eef4f8;
+  --pine:#3fae84;
+  --berry:#ef6b74;
+  --gold:#f2c14e;
+  --muted:#a9b6cf;
+  --display:"Pixelify Sans","Courier New",monospace;
+  --body:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--night);color:var(--snow);font-family:var(--body);font-size:17px;line-height:1.45}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:20px}
+h1{font-family:var(--display);color:var(--gold);font-size:28px;margin:0;text-wrap:balance}
+h2{font-family:var(--display);font-size:20px;margin:0 0 10px}
+p{margin:0}
+a{color:var(--gold)}
+.muted{color:var(--muted);font-size:15px}
+form{display:flex;gap:8px;flex-wrap:wrap;align-items:end;background:var(--night-2);padding:16px;border-radius:10px}
+form label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:220px;font-weight:700}
+input{font:inherit;padding:8px 10px;border-radius:8px;border:2px solid var(--muted);background:#fff;color:#0e1626}
+button{font:inherit;font-family:var(--display);cursor:pointer;background:var(--gold);color:#0e1626;border:0;border-radius:8px;padding:10px 18px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--berry);outline-offset:2px}
+#msg{flex-basis:100%;color:var(--berry)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{background:var(--night-2);border-radius:10px;padding:14px 16px}
+.tile b{display:block;font-family:var(--display);font-size:30px;color:var(--gold);font-variant-numeric:tabular-nums}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#33415f;min-width:120px}
+.bar i{background:var(--pine)}
+.bar u{background:var(--berry)}
+.row{background:var(--night-2);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.row header{display:flex;gap:12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+.row h3{margin:0;font-size:17px;font-weight:700;flex:1;min-width:240px}
+.pct{font-family:var(--display);font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pct.bad{color:var(--berry)}.pct.mid{color:var(--gold)}.pct.good{color:var(--pine)}
+.row ul{margin:0;padding-left:20px;font-size:15px;color:var(--muted)}
+#list,#temi{display:flex;flex-direction:column;gap:10px}
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Statistiche del quiz</h1>
+    <p class="muted">Come stanno andando le risposte in <a href="./">La valle dei prompt</a>. Pagina riservata a chi gestisce il gioco.</p>
+  </div>
+
+  <form id="login">
+    <label for="token">Token di amministrazione
+      <input id="token" type="password" autocomplete="off" required>
+    </label>
+    <button type="submit">Mostra le statistiche</button>
+    <p id="msg" role="alert"></p>
+  </form>
+
+  <div id="report" hidden>
+    <section class="tiles" id="tiles"></section>
+    <p class="muted" id="period"></p>
+    <section>
+      <h2>Per tema</h2>
+      <div id="temi"></div>
+    </section>
+    <section>
+      <h2>Per domanda, dalla più sbagliata</h2>
+      <p class="muted" style="margin-bottom:10px">Conta ogni tentativo: una domanda sbagliata torna più avanti nella partita e viene contata di nuovo. Le risposte sono anonime.</p>
+      <div id="list"></div>
+    </section>
+  </div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e; };
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+
+function bar(right, answers){
+  const b = el('div', 'bar');
+  const ok = el('i'), ko = el('u');
+  ok.style.width = pct(right, answers) + '%'; ko.style.width = (100 - pct(right, answers)) + '%';
+  b.append(ok, ko);
+  b.setAttribute('role', 'img');
+  b.setAttribute('aria-label', right + ' giuste e ' + (answers - right) + ' sbagliate');
+  return b;
+}
+function tile(value, label){ const t = el('div', 'tile'); t.append(el('b', '', value), el('span', '', label)); return t; }
+function row(title, right, answers, extra){
+  const r = el('article', 'row'), h = el('header'), p = pct(right, answers);
+  h.append(el('h3', '', title), el('span', 'pct ' + (p < 50 ? 'bad' : p < 75 ? 'mid' : 'good'), p + '% giuste'));
+  r.append(h, bar(right, answers), el('p', 'muted', answers + ' risposte: ' + right + ' giuste, ' + (answers - right) + ' sbagliate'));
+  if(extra) r.append(extra);
+  return r;
+}
+function render(d){
+  $('tiles').replaceChildren(
+    tile(d.answers, 'risposte date'),
+    tile(pct(d.right, d.answers) + '%', 'risposte giuste'),
+    tile(d.answers - d.right, 'risposte sbagliate'),
+    tile(d.playersInBoard, 'giocatori in classifica'));
+  const day = s => new Date(s).toLocaleDateString('it-IT', {day:'numeric', month:'long', year:'numeric'});
+  $('period').textContent = d.from ? 'Risposte raccolte dal ' + day(d.from) + ' al ' + day(d.to) + '.' : 'Ancora nessuna risposta registrata: i dati compaiono dalla prima partita.';
+  $('temi').replaceChildren(...d.temi.map(t => row(t.tema, t.right, t.answers)));
+  $('list').replaceChildren(...d.questions.map(q => {
+    let extra = null;
+    if(q.wrongChoices.length){
+      extra = el('ul');
+      q.wrongChoices.forEach(w => extra.append(el('li', '', w.n + ' volte: ' + w.choice)));
+    }
+    return row(q.tema + '. ' + q.question, q.right, q.answers, extra);
+  }));
+  $('report').hidden = false;
+}
+$('login').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('msg').textContent = '';
+  try{
+    const r = await fetch('api/admin/stats', {headers:{Authorization:'Bearer ' + $('token').value.trim()}});
+    if(r.status === 401) throw new Error('Token non valido. Controlla la variabile ADMIN_TOKEN su Railway.');
+    if(r.status === 404) throw new Error('Le statistiche sono spente: sul server manca la variabile ADMIN_TOKEN.');
+    if(!r.ok) throw new Error('Il server ha risposto con un errore (' + r.status + '). Riprova tra poco.');
+    render(await r.json());
+  }catch(err){
+    $('report').hidden = true;
+    $('msg').textContent = err.message || 'Non riesco a raggiungere il server.';
+  }
+});
+</script>
+</body>
+</html>
