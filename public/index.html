@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La valle dei prompt</title>
+<meta name="description" content="Gioco di labirinto natalizio del progetto AIM-PRO: tre livelli, quiz su prompt engineering e AI literacy, classifica generale e auguri di Buon Natale e felice 2027.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one column, like a handheld console. Header with the score, the screen, then a text box with the controls. */
+:root{
+  color-scheme: dark;
+  --night:#101a33;
+  --night-2:#1b2a4d;
+  --snow:#eef4f8;
+  --pine:#1f6f54;
+  --berry:#c8323c;
+  --gold:#f2c14e;
+  --ink:#0e1626;
+  --display:"Pixelify Sans","Courier New",monospace;
+  --body:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--night);color:var(--snow);font-family:var(--body);font-size:17px;line-height:1.45}
+.game{max-width:640px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+h1{font-family:var(--display);font-weight:700;font-size:26px;margin:0;color:var(--gold);letter-spacing:.5px;text-wrap:balance}
+.hud{display:flex;gap:14px;flex-wrap:wrap;font-family:var(--display);font-size:16px;font-variant-numeric:tabular-nums}
+.hud b{color:var(--gold);font-weight:700}
+.hud .lives{color:#ff7b84;letter-spacing:2px}
+.stage{position:relative;border:4px solid var(--snow);border-radius:10px;overflow:hidden;background:var(--ink);box-shadow:0 0 0 4px var(--ink)}
+#cv{display:block;width:100%;aspect-ratio:15/11;image-rendering:pixelated}
+.finale{position:absolute;inset:0 0 auto 0;height:42%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 12px;font-family:var(--display);text-shadow:0 3px 0 var(--ink)}
+.finale.card{background:rgba(16,26,51,.88);height:auto;padding:14px 12px;top:24%}
+.finale b{font-size:clamp(30px,9vw,58px);color:var(--gold);line-height:1}
+.finale em{font-style:normal;font-size:clamp(20px,5.5vw,36px);color:var(--snow)}
+.panel{background:var(--snow);color:var(--ink);border-radius:10px;border:4px solid var(--ink);box-shadow:0 0 0 3px var(--snow);padding:14px 16px;min-height:170px;display:flex;gap:14px;align-items:flex-start}
+.talk{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+#text{margin:0}
+#opts{display:flex;flex-direction:column;gap:8px}
+button{font:inherit;cursor:pointer;color:inherit}
+button:focus-visible{outline:3px solid var(--berry);outline-offset:2px}
+#opts button{text-align:left;background:#fff;border:2px solid var(--ink);border-radius:8px;padding:8px 12px;display:flex;gap:10px}
+#opts button:hover{background:#fff6da}
+#opts button kbd{font-family:var(--display);color:var(--berry)}
+#next{align-self:flex-end;background:var(--berry);color:#fff;border:2px solid var(--ink);border-radius:8px;padding:6px 16px;font-family:var(--display);font-size:17px}
+#next:hover{background:#a82730}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{background:var(--snow);border-radius:8px;padding:4px 8px;height:48px;width:auto;flex:none}
+.tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#music{background:var(--night-2);color:var(--snow);border:2px solid var(--snow);border-radius:8px;padding:4px 12px;font-family:var(--display);font-size:15px}
+#music[aria-pressed="true"]{background:var(--pine)}
+#scoreForm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:2px dashed #c3d0db;padding-top:10px}
+#scoreForm label{font-weight:700;flex-basis:100%}
+#nick{font:inherit;padding:6px 10px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);flex:1;min-width:140px}
+#scoreForm button{background:var(--pine);color:#fff;border:2px solid var(--ink);border-radius:8px;padding:6px 14px;font-family:var(--display)}
+#scoreForm small,#scoreMsg{flex-basis:100%;margin:0;font-size:14px}
+.board{background:var(--night-2);border-radius:10px;padding:14px 16px}
+.board h2{font-family:var(--display);font-size:20px;margin:0 0 8px;color:var(--gold)}
+.board ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-variant-numeric:tabular-nums}
+.board li{display:flex;gap:10px;padding:4px 8px;border-radius:6px}
+.board li.me{background:var(--pine)}
+.board li span:first-child{font-family:var(--display);width:2ch;color:var(--gold)}
+.board li span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.board li span:last-child{font-family:var(--display)}
+.board p{margin:0;font-size:15px;opacity:.85}
+footer{font-size:14px;opacity:.8;text-align:center}
+footer a{color:var(--gold)}
+.dpad{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:2px;flex:none;touch-action:none;user-select:none}
+.dpad button{background:var(--night-2);color:var(--snow);border:2px solid var(--ink);border-radius:8px;font-size:18px}
+.dpad button:active{background:var(--pine)}
+.dpad .u{grid-area:1/2}.dpad .l{grid-area:2/1}.dpad .r{grid-area:2/3}.dpad .d{grid-area:3/2}
+@media (max-width:420px){.panel{flex-direction:column;align-items:stretch}.dpad{align-self:center}}
+</style>
+</head>
+<body>
+<main class="game">
+  <header>
+    <div class="brand">
+      <img class="logo" src="aimpro-logo.png" alt="Progetto AIM-PRO" width="190" height="119">
+      <h1>La valle dei prompt</h1>
+    </div>
+    <div class="tools">
+    <button id="music" type="button" aria-pressed="false">♪ Accendi la musica</button>
+    <div class="hud" aria-live="off">
+      <span>Livello <b id="hLevel">1/3</b></span>
+      <span>Punti <b id="hScore">0</b></span>
+      <span>Bacche <b id="hDots">0</b></span>
+      <span>Regali <b id="hGifts">0/4</b></span>
+      <span class="lives" id="hLives" aria-label="Vite">♥♥♥</span>
+    </div>
+    </div>
+  </header>
+  <div class="stage">
+    <canvas id="cv" width="240" height="176" aria-label="Schermo di gioco"></canvas>
+    <div class="finale" id="finale" hidden><b id="wishBig">Buon Natale</b><em id="wishSmall">e felice 2027!</em></div>
+  </div>
+  <section class="panel">
+    <div class="talk" aria-live="polite">
+      <p id="text"></p>
+      <div id="opts"></div>
+      <button id="next" type="button" hidden>Continua ▶</button>
+      <form id="scoreForm" hidden>
+        <label for="nick">Entra nella classifica generale</label>
+        <input id="nick" type="text" maxlength="16" placeholder="Il tuo nome di gioco" autocomplete="off">
+        <button type="submit">Salva punteggio</button>
+        <small>Nome e punteggio saranno visibili a chiunque apra il gioco.</small>
+        <p id="scoreMsg"></p>
+      </form>
+    </div>
+    <div class="dpad" id="dpad" aria-label="Movimento">
+      <button type="button" class="u" data-d="up" aria-label="Su">▲</button>
+      <button type="button" class="l" data-d="left" aria-label="Sinistra">◀</button>
+      <button type="button" class="r" data-d="right" aria-label="Destra">▶</button>
+      <button type="button" class="d" data-d="down" aria-label="Giù">▼</button>
+    </div>
+  </section>
+  <section class="board" aria-labelledby="boardTitle">
+    <h2 id="boardTitle">Classifica generale</h2>
+    <ol id="board"></ol>
+    <p id="boardNote">Carico la classifica…</p>
+  </section>
+  <footer>Un gioco di auguri del progetto AIM-PRO, AI Literacy for Multidisciplinary Professional Readiness and Outreach · <a href="https://aim-pro.eu">aim-pro.eu</a></footer>
+</main>
+
+<script>
+'use strict';
+/* ---------- Dati ---------- */
+const T = 16, W = 15, H = 11;
+const HOME = [7,5];
+// Tre quadri via via più difficili: labirinto più fitto, più creature, più veloci, congelamento più breve.
+// In "foes" ogni voce è [indice in FOES, casella di partenza].
+const LEVELS = [
+  { name:'Il sentiero', speed:2.7, freeze:7, start:[7,9], gifts:[[1,1],[13,1],[1,9],[13,9]],
+    foes:[[2,[7,5]],[1,[9,5]]],
+    map:[
+      '###############',
+      '#.............#',
+      '#.##.#####.##.#',
+      '#.#.........#.#',
+      '#...##.#.##...#',
+      '#.#.#.....#.#.#',
+      '#...##.#.##...#',
+      '#.#.........#.#',
+      '#.##.#####.##.#',
+      '#.............#',
+      '###############' ] },
+  { name:'Il bosco', speed:3.2, freeze:6, start:[7,8], gifts:[[7,1],[7,9],[2,5],[12,5]],
+    tip:'il labirinto si infittisce e arriva Fandonio.',
+    wish:['Buone feste!', 'primo augurio', 'Che le tue richieste siano sempre chiare e le risposte all\'altezza: buone feste a te e a chi lavora con te.'],
+    foes:[[0,[7,5]],[1,[5,4]],[2,[9,4]]],
+    map:[
+      '###############',
+      '#.....#.#.....#',
+      '#.##.......##.#',
+      '#.#..##.##..#.#',
+      '#...#.....#...#',
+      '##.##.#.#.##.##',
+      '#...#.....#...#',
+      '#.#..##.##..#.#',
+      '#.##.......##.#',
+      '#.....#.#.....#',
+      '###############' ] },
+  { name:'Il bosco fitto', speed:3.7, freeze:5, start:[7,7], gifts:[[7,1],[7,9],[1,5],[13,5]],
+    tip:'corridoi stretti, creature più veloci e un nuovo arrivato, Ficcanaso.',
+    wish:['Buon Natale!', 'secondo augurio', 'Che tu trovi sempre il tempo di verificare una fonte prima di fidarti, e quello di staccare la spina: buon Natale!'],
+    foes:[[0,[7,5]],[1,[5,3]],[2,[9,3]],[3,[7,3]]],
+    map:[
+      '###############',
+      '#...#.....#...#',
+      '#.#.#.###.#.#.#',
+      '#.#.........#.#',
+      '#.###.#.#.###.#',
+      '#.....#.#.....#',
+      '#.###.#.#.###.#',
+      '#.#.........#.#',
+      '#.#.#.###.#.#.#',
+      '#...#.....#...#',
+      '###############' ] }
+];
+const DARK = '#1b2233', GOLD = '#f2c14e';
+
+const TOKKI = { name:'Lumi', body:'#2bb3a3', belly:'#bff0e6',
+  pre:p=>{p.rect(8,2,1,4,'#2b3a55');p.ell(8.5,2,1.6,1.6,GOLD)} };
+const FOES = [
+  { name:'Fandonio', body:'#8e5bc4', belly:'#e2cdf5', smart:.7, start:HOME,
+    hit:'Fandonio ti ha confuso con un fatto inventato di sana pianta.',
+    pre:p=>{p.rect(4,3,1,3,'#f3e9d2');p.rect(11,3,1,3,'#f3e9d2');p.set(3,2,'#f3e9d2');p.set(12,2,'#f3e9d2')},
+    post:p=>{p.rect(4,7,3,3,'#fff');p.set(5,8,DARK);p.set(9,9,'#fff');p.set(10,8,DARK)} },
+  { name:'Sbilenco', body:'#e8913a', belly:'#fbe1bd', smart:.5, start:[5,4],
+    hit:'Sbilenco ti ha fatto pendere tutto da una parte.',
+    pre:p=>{p.ell(4,3.5,2.5,3.5,'#e8913a');p.ell(12,5,1.3,1.6,'#e8913a')} },
+  { name:'Fumoso', body:'#aab4d4', belly:'#dfe5f5', smart:.3, start:[9,4],
+    hit:'Fumoso ti ha avvolto in una nebbia di richieste confuse.',
+    pre:p=>{p.ell(4.5,6,2.5,2.5,'#aab4d4');p.ell(8,4.5,3,3,'#aab4d4');p.ell(11.5,6,2.5,2.5,'#aab4d4')},
+    post:p=>{p.rect(5,8,2,1,'#aab4d4');p.rect(9,8,2,1,'#aab4d4')} },
+  { name:'Ficcanaso', body:'#4f7fb8', belly:'#cfe0f5', smart:.6,
+    hit:'Ficcanaso ha sbirciato tra i tuoi dati personali.',
+    pre:p=>{p.rect(5,2,1,4,'#9aa7b8');p.rect(10,2,1,4,'#9aa7b8');p.rect(6,1,4,1,'#9aa7b8')},
+    post:p=>{p.rect(7,12,2,2,DARK)} }
+];
+
+/* ---------- Sprite ---------- */
+function makeSprite(c){
+  const S = 16, px = Array.from({length:S}, () => Array(S).fill(null));
+  const p = {
+    set(x,y,col){ x|=0; y|=0; if(x>=0&&y>=0&&x<S&&y<S) px[y][x]=col; },
+    rect(x,y,w,h,col){ for(let j=0;j<h;j++) for(let i=0;i<w;i++) p.set(x+i,y+j,col); },
+    ell(cx,cy,rx,ry,col){ for(let y=0;y<S;y++) for(let x=0;x<S;x++){ const dx=(x+.5-cx)/rx, dy=(y+.5-cy)/ry; if(dx*dx+dy*dy<=1) p.set(x,y,col); } }
+  };
+  if(c.pre) c.pre(p);
+  p.ell(8,10,6,5,c.body);
+  p.ell(8,12,3.5,2.5,c.belly);
+  p.rect(5,8,2,2,'#fff'); p.set(6,9,DARK);
+  p.rect(9,8,2,2,'#fff'); p.set(9,9,DARK);
+  p.rect(7,11,2,1,DARK);
+  if(c.post) c.post(p);
+  const out = px.map(r => r.slice());
+  for(let y=0;y<S;y++) for(let x=0;x<S;x++){
+    if(px[y][x]) continue;
+    if((px[y-1]&&px[y-1][x])||(px[y+1]&&px[y+1][x])||px[y][x-1]||px[y][x+1]) out[y][x]=DARK;
+  }
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  for(let y=0;y<S;y++) for(let x=0;x<S;x++) if(out[y][x]){ g.fillStyle=out[y][x]; g.fillRect(x,y,1,1); }
+  return cv;
+}
+function iced(sprite){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 16;
+  const g = cv.getContext('2d'); g.drawImage(sprite,0,0);
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(150,215,255,.7)'; g.fillRect(0,0,16,16);
+  return cv;
+}
+TOKKI.sprite = makeSprite(TOKKI);
+FOES.forEach(f => { f.sprite = makeSprite(f); f.ice = iced(f.sprite); });
+
+/* ---------- Stato ---------- */
+const open = (x,y) => y>=0 && y<H && x>=0 && x<W && MAP[y][x] !== '#';
+const key = (x,y) => y*W+x;
+const DIRS = {up:[0,-1], down:[0,1], left:[-1,0], right:[1,0]};
+const REV = {up:'down', down:'up', left:'right', right:'left'};
+
+let level = 0, MAP = LEVELS[0].map, ALL_DOTS = [], gifts = [], foes = [];
+const eaten = new Set();
+function loadLevel(n){
+  const L = LEVELS[n];
+  level = n; MAP = L.map;
+  gifts = L.gifts.map(([x,y]) => ({x, y, open:false, wait:0}));
+  foes = L.foes.map(([i,start]) => Object.assign(FOES[i], {start, speed:L.speed}));
+  ALL_DOTS = [];
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    if(!open(x,y)) continue;
+    if(L.gifts.some(p => p[0]===x && p[1]===y)) continue;
+    if((x===L.start[0]&&y===L.start[1]) || (x===HOME[0]&&y===HOME[1])) continue;
+    ALL_DOTS.push(key(x,y));
+  }
+  eaten.clear();
+}
+loadLevel(0);
+let score = 0, lives = 3, won = false, freeze = 0, grace = 0, gameId = null;
+const playerId = clientId();
+let mode = 'dialog', onNext = null, clock = 0, want = null, gameOver = false;
+const player = {sprite:TOKKI.sprite, speed:5.5};
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const $ = id => document.getElementById(id);
+const cv = $('cv'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+const elText = $('text'), elOpts = $('opts'), elNext = $('next'), elDpad = $('dpad');
+const elForm = $('scoreForm'), elNick = $('nick'), elMsg = $('scoreMsg');
+
+function place(e, [x,y]){ e.x = e.fx = x; e.y = e.fy = y; e.t = 1; e.dir = null; e.moving = false; }
+function resetPositions(){
+  place(player, LEVELS[level].start); foes.forEach(f => place(f, f.start));
+  want = null; freeze = 0; grace = 1.5;
+}
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+function snapshot(){ return {level, eaten:[...eaten], opened:gifts.map(x => x.open), score, lives, won, game:gameId}; }
+function save(){ try{ localStorage.setItem('vdp-maze', JSON.stringify(snapshot())); }catch(e){} }
+function hud(){
+  $('hScore').textContent = score;
+  $('hDots').textContent = eaten.size + '/' + ALL_DOTS.length;
+  $('hGifts').textContent = gifts.filter(x => x.open).length + '/' + gifts.length;
+  $('hLevel').textContent = (level+1) + '/' + LEVELS.length;
+  $('hLives').textContent = '♥'.repeat(lives) + '♡'.repeat(3-lives);
+}
+
+/* ---------- Pannello di testo ---------- */
+function say(text, cb, label){
+  elText.textContent = text; elOpts.replaceChildren();
+  elNext.hidden = false; elNext.textContent = label || 'Continua ▶';
+  elDpad.hidden = true; onNext = cb; elForm.hidden = true;
+}
+function sayAll(lines, cb){
+  const go = i => i < lines.length ? say(lines[i], () => go(i+1)) : cb();
+  go(0);
+}
+function play(){
+  mode = 'play'; onNext = null;
+  elOpts.replaceChildren(); elNext.hidden = true; elDpad.hidden = false;
+  elText.textContent = 'Frecce, WASD o pulsanti per muoverti. Raccogli tutte le bacche e apri i 4 regali: ognuno nasconde una domanda. Con la risposta giusta le creature si congelano per qualche secondo.';
+}
+elNext.addEventListener('click', () => { const f = onNext; onNext = null; if(f) f(); });
+
+/* ---------- Quiz: le domande stanno sul server, che controlla anche le risposte ---------- */
+async function api(path, body){
+  const r = await fetch('api/' + path, body === undefined ? undefined : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const out = await r.json().catch(() => ({}));
+  if(!r.ok) throw Object.assign(new Error(out.error || 'http ' + r.status), {status:r.status});
+  return out;
+}
+// La partita sul server nasce al primo regalo (o al salvataggio del punteggio).
+async function ensureGame(){
+  if(!gameId){ gameId = (await api('games', {id:playerId})).game; save(); }
+  return gameId;
+}
+async function openGift(gift){
+  mode = 'quiz';
+  elText.textContent = 'Scarto il regalo…'; elOpts.replaceChildren();
+  elNext.hidden = true; elDpad.hidden = true; onNext = null;
+  let q;
+  try{
+    try{ q = await api('quiz/question', {game:await ensureGame()}); }
+    catch(e){
+      if(e.status !== 404) throw e;   // partita scaduta sul server: se ne apre una nuova
+      gameId = null; q = await api('quiz/question', {game:await ensureGame()});
+    }
+  }catch(e){
+    gift.wait = 4;
+    return say('Non riesco a scartare il regalo: ' + (e.status === 503 ? 'non ci sono ancora domande caricate.' : 'il server non risponde.') + ' Riprova tra poco.', afterQuiz);
+  }
+  elText.textContent = q.tema + '. ' + q.text;
+  elOpts.replaceChildren(...q.options.map((t,i) => {
+    const b = document.createElement('button'); b.type = 'button';
+    const k = document.createElement('kbd'); k.textContent = i+1;
+    const s = document.createElement('span'); s.textContent = t;
+    b.append(k, s); b.addEventListener('click', () => answer(i, gift));
+    return b;
+  }));
+}
+async function answer(choice, gift){
+  [...elOpts.children].forEach(b => { b.disabled = true; });
+  let out;
+  try{ out = await api('quiz/answer', {game:gameId, choice}); }
+  catch(e){ gift.wait = 4; return say('Il server non risponde e il regalo si richiude. Riprova tra poco.', afterQuiz); }
+  if(out.correct){
+    gift.open = true; score += 100; freeze = LEVELS[level].freeze;
+    hud(); save();
+    say('Giusto! ' + out.why + ' Le creature restano congelate per qualche secondo: se le tocchi tornano alla tana.', afterQuiz);
+  }else{
+    gift.wait = 8;
+    say('Non proprio. ' + out.why + ' Il regalo si richiude: tra poco potrai riprovare.', afterQuiz);
+  }
+}
+function afterQuiz(){ want = null; checkWin() || play(); }
+function banner(big, small, card){
+  $('wishBig').textContent = big; $('wishSmall').textContent = small;
+  $('finale').classList.toggle('card', !!card); $('finale').hidden = false;
+}
+function checkWin(){
+  if(eaten.size !== ALL_DOTS.length || !gifts.every(x => x.open)) return false;
+  if(level === LEVELS.length-1){ startFinale(); return true; }
+  // Quadro finito: premio, eventuale vita recuperata, e si carica il successivo.
+  const next = level+1, healed = lives < 3;
+  mode = 'dialog'; score += 150; if(healed) lives++;
+  loadLevel(next); resetPositions(); hud(); save();
+  // Ogni quadro finito porta un augurio; quello di fine partita è nel finale.
+  const [big, small, wish] = LEVELS[next].wish;
+  banner(big, small, true);
+  sayAll([
+    'Quadro ' + next + ' completato! ' + wish,
+    'Hai guadagnato 150 punti' + (healed ? ' e recuperato una vita' : '') + '. Ora tocca a "' + LEVELS[next].name + '": ' + LEVELS[next].tip
+  ], () => { $('finale').hidden = true; play(); });
+  return true;
+}
+
+/* ---------- Movimento ---------- */
+function arrive(e){
+  if(e !== player) return;
+  const k = key(e.x,e.y);
+  if(ALL_DOTS.includes(k) && !eaten.has(k)){ eaten.add(k); score += 10; hud(); if(eaten.size % 8 === 0) save(); if(checkWin()) return; }
+  const gift = gifts.find(x => x.x===e.x && x.y===e.y && !x.open && x.wait<=0);
+  if(gift) openGift(gift);
+}
+function choosePlayer(){
+  for(const d of [want, player.dir]){
+    if(d && open(player.x+DIRS[d][0], player.y+DIRS[d][1])) return d;
+  }
+  return null;
+}
+function chooseFoe(f){
+  if(freeze > 0 || grace > 0) return null;
+  let opts = Object.keys(DIRS).filter(d => d !== REV[f.dir] && open(f.x+DIRS[d][0], f.y+DIRS[d][1]));
+  if(!opts.length) opts = [REV[f.dir]].filter(Boolean);
+  if(!opts.length) return null;
+  if(Math.random() < f.smart){
+    const dist = d => Math.abs(f.x+DIRS[d][0]-player.x) + Math.abs(f.y+DIRS[d][1]-player.y);
+    return opts.reduce((a,b) => dist(b) < dist(a) ? b : a);
+  }
+  return opts[Math.floor(Math.random()*opts.length)];
+}
+function step(e, dt, choose){
+  if(e.t < 1){ e.t += dt*e.speed; if(e.t < 1) return; }
+  e.t = 1;
+  if(e.moving){ e.moving = false; arrive(e); if(mode !== 'play') return; }
+  const d = choose(e);
+  if(d){ e.dir = d; e.fx = e.x; e.fy = e.y; e.x += DIRS[d][0]; e.y += DIRS[d][1]; e.t = 0; e.moving = true; }
+}
+const pos = e => [(e.fx+(e.x-e.fx)*Math.min(e.t,1))*T, (e.fy+(e.y-e.fy)*Math.min(e.t,1))*T];
+
+function update(dt){
+  grace = Math.max(0, grace-dt); freeze = Math.max(0, freeze-dt);
+  gifts.forEach(x => { if(x.wait > 0) x.wait -= dt; });
+  step(player, dt, choosePlayer);
+  if(mode !== 'play') return;
+  const [px,py] = pos(player);
+  for(const f of foes){
+    step(f, dt, chooseFoe);
+    const [fx,fy] = pos(f);
+    if(Math.abs(px-fx) + Math.abs(py-fy) >= 10) continue;
+    if(freeze > 0){ place(f, HOME); score += 50; hud(); }
+    else return caught(f);
+  }
+}
+function caught(f){
+  lives--; hud(); save(); mode = 'dialog';
+  if(lives > 0) say(f.hit + ' Ti restano ' + lives + (lives === 1 ? ' vita.' : ' vite.'), () => { resetPositions(); play(); });
+  else{
+    say(f.hit + ' Le vite sono finite con ' + score + ' punti, ma nella valle si può sempre ricominciare.', reset, 'Riprova');
+    showScoreForm();
+  }
+}
+
+/* ---------- Inizio e fine ---------- */
+const sparks = []; let nextBurst = 0;
+function startFinale(restored){
+  mode = 'finale';
+  if(!restored){ score += lives*200; hud(); }
+  won = true; save();
+  banner('Buon Natale', 'e felice 2027!', false); Music.set('wish');
+  say('Hai vinto il titolo di Guida della Valle dei Prompt 2027, con ' + score + ' punti (200 in più per ogni vita rimasta). Che i tuoi prompt siano chiari, le tue fonti verificate e il nuovo anno pieno di belle idee. Tanti auguri!', reset, 'Gioca di nuovo');
+  showScoreForm();
+}
+function reset(){
+  loadLevel(0);
+  score = 0; lives = 3; won = false; sparks.length = 0; gameId = null;
+  resetPositions(); hud(); save(); intro();
+}
+function intro(){
+  mode = 'dialog'; gameOver = false; $('finale').hidden = true; Music.set('jingle');
+  sayAll([
+    'Buone feste dalla Valle dei Prompt! Lumi deve raccogliere tutte le bacche del bosco prima della notte di Natale.',
+    'Ti aspettano tre quadri sempre più difficili. Attenzione alle creature dispettose: se ti raggiungono perdi una vita. In ogni quadro quattro regali nascondono domande su prompt engineering e intelligenza artificiale.',
+    'Rispondi bene per congelare le creature. Finite le bacche e aperti i regali si passa al quadro successivo. Alla fine del terzo ti aspetta una sorpresa.'
+  ], play);
+}
+
+/* ---------- Disegno ---------- */
+const R = (x,y,w,h,c) => { g.fillStyle = c; g.fillRect(Math.round(x),Math.round(y),w,h); };
+function hash(x,y){ let h = Math.imul(x,374761393) ^ Math.imul(y,668265263); h = Math.imul(h ^ (h>>>13), 1274126177); return ((h ^ (h>>>16))>>>0)/4294967296; }
+
+function snowTile(ox,oy,x,y){
+  R(ox,oy,T,T,'#eef4f8');
+  for(let i=0;i<3;i++) R(ox+Math.floor(hash(x*7+i,y)*14), oy+Math.floor(hash(x,y*7+i)*14), 2, 1, '#d6e4ef');
+}
+function pine(ox,oy){
+  R(ox+7,oy+13,2,3,'#6b4a2f');
+  for(let k=0;k<3;k++) for(let r=0;r<5;r++){
+    const hw = 1+k+Math.floor(r*(.7+k*.15));
+    R(ox+8-hw, oy+k*4+r, hw*2, 1, r===0 ? '#f4f9fc' : r===4 ? '#17513f' : '#1f6f54');
+  }
+}
+function bigTree(x,y,s,t){
+  const r = (a,b,w,h,c) => R(x+a*s, y+b*s, w*s, h*s, c);
+  r(14,34,4,6,'#6b4a2f');
+  for(let k=0;k<3;k++) for(let i=0;i<12;i++){
+    const hw = 2+k*3+Math.floor(i*(.5+k*.12));
+    r(16-hw, 5+k*9+i, hw*2, 1, i<2 ? '#f4f9fc' : i===11 ? '#17513f' : '#1f6f54');
+  }
+  const L = [[13,12],[19,15],[10,22],[16,20],[22,24],[7,31],[13,29],[19,32],[25,30]], C = ['#e8414c',GOLD,'#5ec8f2'];
+  L.forEach(([a,b],i) => { g.globalAlpha = (Math.floor(t*2)+i)%3 ? 1 : .35; r(a,b,2,2,C[i%3]); });
+  g.globalAlpha = 1;
+  r(15,0,2,6,GOLD); r(13,2,6,2,GOLD);
+}
+function drawGift(x,y,ghost){
+  const ox = x*T, oy = y*T + (reduced||ghost ? 0 : Math.round(Math.sin(clock*4+x)));
+  g.globalAlpha = ghost ? .3 : 1;
+  R(ox+2,oy+5,12,9,DARK); R(ox+3,oy+6,10,7,'#c8323c');
+  R(ox+7,oy+5,2,9,GOLD); R(ox+3,oy+8,10,1,GOLD);
+  R(ox+5,oy+3,2,2,GOLD); R(ox+9,oy+3,2,2,GOLD);
+  g.globalAlpha = 1;
+}
+const flakes = Array.from({length:reduced?0:30}, (_,i) => ({x:hash(i,1)*240, y:hash(i,2)*176, v:10+hash(i,3)*18}));
+function drawSnow(dt){
+  g.fillStyle = '#fff';
+  for(const f of flakes){ f.y += f.v*dt; f.x += Math.sin(clock+f.v)*6*dt; if(f.y>176){ f.y=-2; f.x=Math.random()*240; } g.fillRect(f.x|0, f.y|0, 1, 1); }
+}
+function drawMaze(){
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    snowTile(x*T,y*T,x,y);
+    if(MAP[y][x] === '#') pine(x*T,y*T);
+  }
+  for(const k of ALL_DOTS){
+    if(eaten.has(k)) continue;
+    const x = (k%W)*T, y = Math.floor(k/W)*T;
+    R(x+6,y+6,4,4,'#7d1f27'); R(x+7,y+7,2,2,'#e8414c'); R(x+7,y+5,1,1,'#1f6f54');
+  }
+  for(const gf of gifts) if(!gf.open) drawGift(gf.x, gf.y, gf.wait > 0);
+  for(const f of foes){
+    const [x,y] = pos(f);
+    const frozen = freeze > 0 && !(freeze < 1.5 && Math.floor(clock*8)%2);
+    g.drawImage(frozen ? f.ice : f.sprite, Math.round(x), Math.round(y)-1);
+  }
+  const [px,py] = pos(player);
+  const bob = (reduced || !player.moving) ? 0 : Math.round(Math.sin(clock*18));
+  if(player.dir === 'left'){ g.save(); g.translate(Math.round(px)+16,0); g.scale(-1,1); g.drawImage(TOKKI.sprite, 0, Math.round(py)-1+bob); g.restore(); }
+  else g.drawImage(TOKKI.sprite, Math.round(px), Math.round(py)-1+bob);
+}
+function drawFinale(dt){
+  R(0,0,240,176,'#101a33');
+  for(let i=0;i<40;i++){ g.globalAlpha = .4+.6*Math.abs(Math.sin(clock*1.5+i)); R(hash(i,11)*240, hash(i,12)*130, 1, 1, '#fff'); }
+  g.globalAlpha = 1;
+  if(!reduced){
+    nextBurst -= dt;
+    if(nextBurst <= 0){
+      nextBurst = .6;
+      const x = 20+Math.random()*200, y = 16+Math.random()*64, col = ['#e8414c',GOLD,'#5ec8f2','#9be37a','#fff'][Math.floor(Math.random()*5)];
+      for(let i=0;i<22;i++){ const a = i/22*6.283, v = 22+Math.random()*16; sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,col}); }
+    }
+    for(let i=sparks.length-1;i>=0;i--){
+      const s = sparks[i]; s.x += s.vx*dt; s.y += s.vy*dt; s.vy += 26*dt; s.l -= dt*.8;
+      if(s.l <= 0){ sparks.splice(i,1); continue; }
+      g.globalAlpha = s.l; R(s.x,s.y,2,2,s.col);
+    }
+    g.globalAlpha = 1;
+  }
+  R(0,150,240,26,'#eef4f8'); R(0,148,240,2,'#d6e4ef');
+  bigTree(88,76,2,clock);
+  const hop = i => reduced ? 0 : Math.round(Math.abs(Math.sin(clock*4+i))*-4);
+  [[FOES[0],18],[FOES[1],54],[FOES[2],158],[FOES[3],194]].forEach(([c,x],i) => g.drawImage(c.sprite, x, 134+hop(i), 32, 32));
+  g.drawImage(TOKKI.sprite, 104, 146+hop(5), 32, 32);
+  drawGift(5.2,9.5); drawGift(8.9,9.6);
+}
+
+/* ---------- Ciclo ---------- */
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(.05, (now-last)/1000); last = now; clock += dt;
+  if(mode === 'play') update(dt);
+  if(mode === 'finale') drawFinale(dt); else drawMaze();
+  drawSnow(dt);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Comandi ---------- */
+const KEYS = {ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right',W:'up',S:'down',A:'left',D:'right'};
+addEventListener('keydown', e => {
+  if(e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;
+  const d = KEYS[e.key];
+  if(d){ want = d; if(e.key.startsWith('Arrow')) e.preventDefault(); return; }
+  if((e.key === 'Enter' || e.key === ' ') && !elNext.hidden && document.activeElement.tagName !== 'BUTTON'){ e.preventDefault(); elNext.click(); return; }
+  if(/^[1-3]$/.test(e.key)){ const b = elOpts.children[e.key-1]; if(b) b.click(); }
+});
+elDpad.querySelectorAll('button').forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); want = b.dataset.d; });
+  b.addEventListener('click', () => { want = b.dataset.d; });
+});
+
+/* ---------- Musica (melodie tradizionali, sintetizzate nel browser) ---------- */
+const SONGS = (() => {
+  const C=72, D=74, E=76, F=77, G=79;
+  const a = [[E,1],[E,1],[E,2],[E,1],[E,1],[E,2],[E,1],[G,1],[C,1.5],[D,.5],[E,4]];
+  const b = [[F,1],[F,1],[F,1.5],[F,.5],[F,1],[E,1],[E,1],[E,.5],[E,.5]];
+  const bass = (roots, first, rest) => roots.flatMap(r => [[r,first],[r+7,rest]]);
+  return {
+    jingle: { spb:.3,
+      mel:[...a, ...b, [E,1],[D,1],[D,1],[E,1],[D,2],[G,2], ...a, ...b, [G,1],[G,1],[F,1],[D,1],[C,4]],
+      bass:bass([48,48,48,48,53,48,50,55,48,48,48,48,53,48,55,48], 2, 2) },
+    wish: { spb:.36,
+      mel:[[72,1],[72,.5],[74,.5],[72,.5],[71,.5], [69,1],[69,1],[69,1], [74,1],[74,.5],[76,.5],[74,.5],[72,.5], [71,1],[67,1],[67,1],
+           [76,1],[76,.5],[77,.5],[76,.5],[74,.5], [72,1],[69,1],[67,.5],[67,.5], [69,1],[74,1],[71,1], [72,2],[67,1]],
+      bass:bass([48,53,50,55,52,57,53,48], 1, 2) }
+  };
+})();
+const Music = {
+  ctx:null, on:false, song:'jingle', voices:[], timer:null,
+  set(name){ if(this.song === name) return; this.song = name; if(this.on) this.restart(); },
+  restart(){
+    const s = SONGS[this.song], t = this.ctx.currentTime + .08;
+    this.voices = [{seq:s.mel, i:0, t, type:'square', vol:.05}, {seq:s.bass, i:0, t, type:'triangle', vol:.1}];
+  },
+  tick(){
+    const c = this.ctx, s = SONGS[this.song];
+    if(this.voices.some(v => v.t < c.currentTime - .5)) this.restart();
+    for(const v of this.voices) while(v.t < c.currentTime + .25){
+      const [m, beats] = v.seq[v.i], dur = beats*s.spb;
+      const o = c.createOscillator(), gn = c.createGain();
+      o.type = v.type; o.frequency.value = 440*Math.pow(2, (m-69)/12);
+      gn.gain.setValueAtTime(v.vol, v.t); gn.gain.exponentialRampToValueAtTime(.0008, v.t + dur*.92);
+      o.connect(gn).connect(c.destination); o.start(v.t); o.stop(v.t + dur);
+      v.t += dur; v.i = (v.i+1) % v.seq.length;
+    }
+  },
+  toggle(){
+    if(!this.ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return false; this.ctx = new AC(); }
+    this.on = !this.on;
+    if(this.on){ Promise.resolve(this.ctx.resume()).catch(() => {}); this.restart(); this.timer = setInterval(() => this.tick(), 80); }
+    else{ clearInterval(this.timer); Promise.resolve(this.ctx.suspend()).catch(() => {}); }
+    return true;
+  }
+};
+$('music').addEventListener('click', e => {
+  const b = e.currentTarget;
+  try{
+    if(!Music.toggle()){ b.textContent = 'Musica non disponibile qui'; b.disabled = true; return; }
+  }catch(err){ b.textContent = 'Musica non disponibile qui'; b.disabled = true; return; }
+  b.setAttribute('aria-pressed', Music.on);
+  b.textContent = Music.on ? '♪ Spegni la musica' : '♪ Accendi la musica';
+});
+
+/* ---------- Classifica generale (salvata dal server) ---------- */
+let boardReady = false;
+const elBoard = $('board'), elBoardNote = $('boardNote');
+function renderBoard(rows){
+  elBoard.replaceChildren(...rows.map((r, i) => {
+    const li = document.createElement('li');
+    if(r.me) li.className = 'me';
+    [i+1, String(r.name || 'Senza nome').slice(0,16), Number(r.score) || 0].forEach(v => {
+      const s = document.createElement('span'); s.textContent = v; li.appendChild(s);
+    });
+    return li;
+  }));
+  elBoardNote.textContent = rows.length ? '' : 'Ancora nessun punteggio. Finisci una partita per aprire la classifica.';
+  elBoardNote.hidden = !!rows.length;
+}
+// Il giocatore è riconosciuto da un identificativo casuale salvato nel suo browser.
+function clientId(){
+  let id = null;
+  try{ id = localStorage.getItem('vdp-id'); }catch(e){}
+  if(!id){
+    id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+    try{ localStorage.setItem('vdp-id', id); }catch(e){}
+  }
+  return id;
+}
+async function loadBoard(){ renderBoard((await api('scores?id=' + encodeURIComponent(playerId))).top || []); }
+async function initBoard(){
+  try{ await loadBoard(); }
+  catch(e){ elBoardNote.hidden = false; elBoardNote.textContent = 'La classifica non è raggiungibile in questo momento.'; return; }
+  boardReady = true;
+  setInterval(() => { if(!document.hidden) loadBoard().catch(() => {}); }, 30000);
+  if(gameOver) showScoreForm();
+}
+function showScoreForm(){
+  gameOver = true;
+  if(!boardReady) return;
+  elForm.hidden = false; elMsg.textContent = '';
+  elForm.querySelector('button').disabled = false;
+  try{ if(!elNick.value) elNick.value = localStorage.getItem('vdp-nick') || ''; }catch(e){}
+}
+elForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = elNick.value.trim().slice(0,16), btn = elForm.querySelector('button');
+  if(!name){ elMsg.textContent = 'Scrivi un nome di gioco per entrare in classifica.'; elNick.focus(); return; }
+  btn.disabled = true; elMsg.textContent = 'Salvo…';
+  try{ localStorage.setItem('vdp-nick', name); }catch(err){}
+  try{
+    const out = await api('scores', {id:playerId, name, score, game:await ensureGame()});
+    renderBoard(out.top || []);
+    elMsg.textContent = out.previous < 0 ? 'Punteggio salvato: sei in classifica!'
+      : score > out.previous ? 'Nuovo record personale salvato!'
+      : 'Il tuo record resta ' + out.previous + ' punti. Riprova per superarlo.';
+  }catch(err){
+    btn.disabled = false;
+    elMsg.textContent = 'Non riesco a salvare adesso. Riprova tra un momento.';
+  }
+});
+initBoard();
+
+/* ---------- Avvio ---------- */
+function start(d){
+  if(!d || !d.eaten){ try{ d = JSON.parse(localStorage.getItem('vdp-maze')) || {}; }catch(e){ d = {}; } }
+  if(Number.isInteger(d.level) && LEVELS[d.level]) loadLevel(d.level);
+  if(typeof d.game === 'string') gameId = d.game;
+  (d.eaten || []).forEach(k => { if(ALL_DOTS.includes(k)) eaten.add(k); });
+  (d.opened || []).forEach((o,i) => { if(gifts[i]) gifts[i].open = !!o; });
+  if(Number.isFinite(d.score)) score = d.score;
+  if(d.lives >= 1 && d.lives <= 3) lives = d.lives;
+  resetPositions(); hud();
+  if(d.won && eaten.size === ALL_DOTS.length && gifts.every(x => x.open)) startFinale(true);
+  else if(level || eaten.size || gifts.some(x => x.open)) play();
+  else intro();
+  requestAnimationFrame(frame);
+}
+start();
+</script>
+</body>
+</html>

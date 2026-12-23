@@ -1,0 +1,24 @@
+[
+  {
+    "tema": "Prompt engineering",
+    "text": "Vuoi una risposta in forma di tabella. Che cosa conviene fare?",
+    "options": [
+      "Chiederlo nel prompt, indicando le colonne che ti servono.",
+      "Sperare che il modello lo capisca da solo.",
+      "Scrivere la domanda due volte."
+    ],
+    "correct": 0,
+    "why": "Il formato dell'output va chiesto in modo esplicito: è una delle istruzioni che il modello segue meglio."
+  },
+  {
+    "tema": "AI literacy",
+    "text": "Un chatbot risponde con tono molto sicuro. Che cosa ci dice sulla correttezza della risposta?",
+    "options": [
+      "È sicuramente corretta.",
+      "Niente: il tono sicuro non garantisce che sia vera.",
+      "È sicuramente sbagliata."
+    ],
+    "correct": 1,
+    "why": "Un modello linguistico scrive in modo fluente e deciso anche quando sbaglia: la sicurezza del tono non è una prova."
+  }
+]

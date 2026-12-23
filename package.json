@@ -1,0 +1,20 @@
+{
+  "name": "valle-dei-prompt",
+  "version": "1.0.0",
+  "description": "Gioco di labirinto natalizio con quiz su prompt engineering e AI literacy (progetto AIM-PRO)",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node scripts/seed.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
+  }
+}
